@@ -349,6 +349,12 @@
                             <button id="btnBW" class="py-2 text-[10px] sm:text-xs rounded border bg-white text-gray-600 border-gray-300 hover:bg-gray-50 font-medium whitespace-nowrap">黑白阈值</button>
                         </div>
 
+                        <!-- One-click Smart Invert + Black/White Threshold -->
+                        <button id="btnSmartInvertBW" disabled class="w-full py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded hover:bg-indigo-100 transition-colors text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2" title="一键智能反色并应用黑白阈值">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z"/><path d="M8 8h.01"/><path d="M16 16h.01"/></svg>
+                            智能反色＋黑白阈值
+                        </button>
+
                         <!-- Rotate Whole Image -->
                         <button id="rotateImageBtn" disabled class="w-full py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded hover:bg-blue-100 transition-colors text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2" title="顺时针旋转整张图片和全部标注">
                             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
@@ -425,6 +431,7 @@
         const btnSmartInvert = document.getElementById('btnSmartInvert');
         const btnBinary = document.getElementById('btnBinary');
         const btnBW = document.getElementById('btnBW');
+        const btnSmartInvertBW = document.getElementById('btnSmartInvertBW');
         const rotateImageBtn = document.getElementById('rotateImageBtn');
         
         const btnUpscale = document.getElementById('btnUpscale');
@@ -478,7 +485,7 @@
 
         // --- State ---
         let originalImage = null;
-        let currentMode = 'original'; // 'original', 'smart_invert', 'binary', 'bw'
+        let currentMode = 'original'; // 'original', 'smart_invert', 'binary', 'bw', 'smart_invert_bw'
         let isUpscaled = false;
         let scaleFactor = 1;
         let imageRotation = 0; // 整张作品顺时针旋转角度：0/90/180/270
@@ -534,6 +541,7 @@
             addRectBtn.disabled = false;
             addTriangleBtn.disabled = false;
             downloadBtn.disabled = false;
+            btnSmartInvertBW.disabled = false;
             rotateImageBtn.disabled = false;
 
             const existingItems = document.querySelectorAll('.overlay-item');
@@ -575,16 +583,16 @@
 
         thresholdInput.addEventListener('input', (e) => {
             thresholdDisplay.textContent = e.target.value;
-            if (currentMode === 'binary' || currentMode === 'bw') processImage();
+            if (currentMode === 'binary' || currentMode === 'bw' || currentMode === 'smart_invert_bw') processImage();
         });
 
         contrastInput.addEventListener('input', (e) => {
             contrastDisplay.textContent = e.target.value;
-            if (currentMode === 'smart_invert') processImage();
+            if (currentMode === 'smart_invert' || currentMode === 'smart_invert_bw') processImage();
         });
         brightnessInput.addEventListener('input', (e) => {
             brightnessDisplay.textContent = e.target.value;
-            if (currentMode === 'smart_invert') processImage();
+            if (currentMode === 'smart_invert' || currentMode === 'smart_invert_bw') processImage();
         });
 
         function updateModeButtons() {
@@ -601,12 +609,18 @@
             setClass(btnBinary, 'binary');
             setClass(btnBW, 'bw');
 
+            const isCombinedMode = currentMode === 'smart_invert_bw';
+            btnSmartInvertBW.className = `w-full py-2 border rounded transition-colors text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 ${isCombinedMode ? 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700' : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'}`;
+
             thresholdControl.classList.add('hidden');
             smartInvertControls.classList.add('hidden');
 
             if (currentMode === 'binary' || currentMode === 'bw') {
                 thresholdControl.classList.remove('hidden');
             } else if (currentMode === 'smart_invert') {
+                smartInvertControls.classList.remove('hidden');
+            } else if (isCombinedMode) {
+                thresholdControl.classList.remove('hidden');
                 smartInvertControls.classList.remove('hidden');
             }
         }
@@ -615,6 +629,7 @@
         btnSmartInvert.addEventListener('click', () => { currentMode = 'smart_invert'; updateModeButtons(); processImage(); });
         btnBinary.addEventListener('click', () => { currentMode = 'binary'; updateModeButtons(); processImage(); });
         btnBW.addEventListener('click', () => { currentMode = 'bw'; updateModeButtons(); processImage(); });
+        btnSmartInvertBW.addEventListener('click', () => { currentMode = 'smart_invert_bw'; updateModeButtons(); processImage(); });
 
         function rotateImageClockwise() {
             if (!originalImage || !canvas.width || !canvas.height) return;
@@ -700,7 +715,7 @@
                     let g = data[i + 1];
                     let b = data[i + 2];
                     
-                    if (currentMode === 'smart_invert') {
+                    if (currentMode === 'smart_invert' || currentMode === 'smart_invert_bw') {
                         r = 255 - r;
                         g = 255 - g;
                         b = 255 - b;
@@ -710,9 +725,16 @@
                         gray = contrastFactor * (gray - 128) + 128 + brightness;
                         gray = Math.min(255, Math.max(0, gray));
 
-                        data[i] = gray;
-                        data[i+1] = gray;
-                        data[i+2] = gray;
+                        if (currentMode === 'smart_invert_bw') {
+                            const bwValue = gray < threshold ? 0 : 255;
+                            data[i] = bwValue;
+                            data[i+1] = bwValue;
+                            data[i+2] = bwValue;
+                        } else {
+                            data[i] = gray;
+                            data[i+1] = gray;
+                            data[i+2] = gray;
+                        }
 
                     } else {
                         const gray = 0.299 * r + 0.587 * g + 0.114 * b;
