@@ -115,9 +115,9 @@
         </div>
 
         <div class="flex items-center gap-2">
-            <button id="downloadBtn" disabled class="flex items-center gap-1 px-3 py-1.5 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-medium text-xs shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                保存
+            <button id="copyImageBtn" disabled class="flex items-center gap-1 px-3 py-1.5 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-medium text-xs shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                <span id="copyBtnText">复制图片</span>
             </button>
         </div>
     </div>
@@ -439,7 +439,8 @@
         const addTextBtn = document.getElementById('addTextBtn');
         const addRectBtn = document.getElementById('addRectBtn');
         const addTriangleBtn = document.getElementById('addTriangleBtn');
-        const downloadBtn = document.getElementById('downloadBtn');
+        const copyImageBtn = document.getElementById('copyImageBtn');
+        const copyBtnText = document.getElementById('copyBtnText');
         
         // Property Controls
         const closePropsBtn = document.getElementById('closePropsBtn');
@@ -540,7 +541,7 @@
             addTextBtn.disabled = false;
             addRectBtn.disabled = false;
             addTriangleBtn.disabled = false;
-            downloadBtn.disabled = false;
+            copyImageBtn.disabled = false;
             btnSmartInvertBW.disabled = false;
             rotateImageBtn.disabled = false;
 
@@ -1273,9 +1274,9 @@
             box.addEventListener('touchstart', (e) => startDrag(e.touches[0].clientX, e.touches[0].clientY), {passive: false});
         }
 
-        // --- Download Logic ---
+        // --- Copy Image Logic ---
 
-        downloadBtn.addEventListener('click', () => {
+        copyImageBtn.addEventListener('click', async () => {
             const tempCanvas = document.createElement('canvas');
             tempCanvas.width = canvas.width;
             tempCanvas.height = canvas.height;
@@ -1330,10 +1331,38 @@
                 tCtx.restore();
             });
 
-            const link = document.createElement('a');
-            link.download = 'edited-image.png';
-            link.href = tempCanvas.toDataURL('image/png');
-            link.click();
+            if (!navigator.clipboard?.write || !window.ClipboardItem) {
+                alert('当前浏览器不支持复制图片，请使用新版 Edge、Chrome 或 Safari，并确保页面处于安全环境（HTTPS 或 localhost）。');
+                return;
+            }
+
+            copyImageBtn.disabled = true;
+            copyBtnText.textContent = '复制中…';
+
+            try {
+                // 将 Promise 直接交给 ClipboardItem，可兼容对用户手势要求更严格的浏览器。
+                const pngBlobPromise = new Promise((resolve, reject) => {
+                    tempCanvas.toBlob(blob => {
+                        if (blob) resolve(blob);
+                        else reject(new Error('图片生成失败'));
+                    }, 'image/png');
+                });
+
+                await navigator.clipboard.write([
+                    new ClipboardItem({ 'image/png': pngBlobPromise })
+                ]);
+
+                copyBtnText.textContent = '已复制';
+                setTimeout(() => {
+                    copyBtnText.textContent = '复制图片';
+                }, 1500);
+            } catch (error) {
+                console.error('复制图片失败：', error);
+                copyBtnText.textContent = '复制图片';
+                alert('复制图片失败。请允许浏览器访问剪贴板，并确保页面通过 HTTPS 或 localhost 打开。');
+            } finally {
+                copyImageBtn.disabled = false;
+            }
         });
 
     </script>
