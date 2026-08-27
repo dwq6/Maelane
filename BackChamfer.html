@@ -285,6 +285,7 @@
              <div id="unitBtn" class="toggle-btn" onclick="toggleUnit()">倒角单位 (关)</div>
              <!-- 新增倒角光按钮 -->
              <div id="chamferPolishBtn" class="toggle-btn" onclick="toggleChamferPolish()">倒角光 (关)</div>
+             <div id="bevelSideBtn" class="toggle-btn" onclick="toggleBevelSide()">背倒 (当前)</div>
         </div>
 
         <!-- 结果文字展示与复制 -->
@@ -294,7 +295,7 @@
         </div>
         
         <!-- 底部大按钮 -->
-        <button class="btn btn-success" onclick="downloadJPG()">下载高清 JPG 图片</button>
+        <button id="imageCopyBtn" class="btn btn-success" onclick="copyImage()">复制图片</button>
     </div>
 </div>
 
@@ -316,6 +317,7 @@
     const topDimBtn = document.getElementById('topDimBtn');
     const unitBtn = document.getElementById('unitBtn');
     const chamferPolishBtn = document.getElementById('chamferPolishBtn');
+    const bevelSideBtn = document.getElementById('bevelSideBtn');
     
     const resultDisplay = document.getElementById('resultDisplay');
 
@@ -324,6 +326,7 @@
     let showTopDim = true;
     let showChamferUnit = false; 
     let isChamferPolished = false; // 倒角光状态
+    let isFrontBevel = false; // false: 背倒，true: 正倒
 
     window.onload = function() {
         updateAll();
@@ -414,6 +417,18 @@
         updateAll();
     }
 
+    function toggleBevelSide() {
+        isFrontBevel = !isFrontBevel;
+        if (isFrontBevel) {
+            bevelSideBtn.classList.add('active-green');
+            bevelSideBtn.textContent = "正倒 (当前)";
+        } else {
+            bevelSideBtn.classList.remove('active-green');
+            bevelSideBtn.textContent = "背倒 (当前)";
+        }
+        updateAll();
+    }
+
     function updateAll() {
         const idx = idxInput.value;
         const type = typeInput.value;
@@ -431,7 +446,7 @@
             text += `倒角${c}mm，`;
         }
         
-        text += `背倒${w}*${h}余${r}`;
+        text += `${isFrontBevel ? "正倒" : "背倒"}${w}*${h}余${r}`;
         
         if (isPolished) text += "光";
         if (isChamferPolished && c > 0) text += "(倒角光)"; 
@@ -455,7 +470,8 @@
             showTopDim: showTopDim,
             chamfer: c,
             showUnit: showChamferUnit,
-            isChamferPolished: isChamferPolished
+            isChamferPolished: isChamferPolished,
+            isFrontBevel: isFrontBevel
         };
 
         drawSVG(data);
@@ -510,7 +526,8 @@
         const height = LOGICAL_HEIGHT;
         
         const sidePadding = 50;
-        const topPadding = 60;
+        // 正倒时，切宽标注翻到上方，给两排顶部尺寸预留空间。
+        const topPadding = data.isFrontBevel ? 120 : 60;
         const bottomAreaHeight = 50; 
         
         const availableW = width - sidePadding * 2;
@@ -531,8 +548,15 @@
 
         // 基础点计算
         const pTopLeft = { x: toX(0), y: toY(0) };
-        const pChamferStart = { x: toX(0), y: toY(data.remaining) };
-        const pChamferEnd = { x: toX(data.cutWidth), y: toY(data.totalThickness) };
+        const pBottomLeft = { x: toX(0), y: toY(data.totalThickness) };
+        const pChamferStart = {
+            x: toX(0),
+            y: toY(data.isFrontBevel ? data.cutHeight : data.remaining)
+        };
+        const pChamferEnd = {
+            x: toX(data.cutWidth),
+            y: toY(data.isFrontBevel ? 0 : data.totalThickness)
+        };
         const pBottomRight = { x: toX(logicalW), y: toY(data.totalThickness) };
         const pTopRight = { x: toX(logicalW), y: toY(0) };
 
@@ -542,29 +566,46 @@
         let chamferP2 = null;
 
         if (data.chamfer > 0) {
-            // 左上角倒角：从(c,0)到(0,c)
-            // 限制倒角大小不超过余量和宽度
+            // 小倒角始终跟随整件翻面：背倒在左上，正倒在左下。
             const c = Math.min(data.chamfer, data.remaining - 0.5, logicalW/2); 
-            
-            chamferP1 = { x: toX(c), y: toY(0) }; // 顶边点
-            chamferP2 = { x: toX(0), y: toY(c) }; // 左边点
 
-            points = `
-                ${chamferP1.x},${chamferP1.y} 
-                ${chamferP2.x},${chamferP2.y} 
-                ${pChamferStart.x},${pChamferStart.y} 
-                ${pChamferEnd.x},${pChamferEnd.y} 
-                ${pBottomRight.x},${pBottomRight.y} 
-                ${pTopRight.x},${pTopRight.y}
-            `;
+            if (data.isFrontBevel) {
+                chamferP1 = { x: toX(c), y: toY(data.totalThickness) }; // 底边点
+                chamferP2 = { x: toX(0), y: toY(data.totalThickness - c) }; // 左边点
+                points = `
+                    ${pChamferStart.x},${pChamferStart.y}
+                    ${pChamferEnd.x},${pChamferEnd.y}
+                    ${pTopRight.x},${pTopRight.y}
+                    ${pBottomRight.x},${pBottomRight.y}
+                    ${chamferP1.x},${chamferP1.y}
+                    ${chamferP2.x},${chamferP2.y}
+                `;
+            } else {
+                chamferP1 = { x: toX(c), y: toY(0) }; // 顶边点
+                chamferP2 = { x: toX(0), y: toY(c) }; // 左边点
+                points = `
+                    ${chamferP1.x},${chamferP1.y}
+                    ${chamferP2.x},${chamferP2.y}
+                    ${pChamferStart.x},${pChamferStart.y}
+                    ${pChamferEnd.x},${pChamferEnd.y}
+                    ${pBottomRight.x},${pBottomRight.y}
+                    ${pTopRight.x},${pTopRight.y}
+                `;
+            }
         } else {
-            points = `
-                ${pTopLeft.x},${pTopLeft.y} 
-                ${pChamferStart.x},${pChamferStart.y} 
-                ${pChamferEnd.x},${pChamferEnd.y} 
-                ${pBottomRight.x},${pBottomRight.y} 
-                ${pTopRight.x},${pTopRight.y}
-            `;
+            points = data.isFrontBevel ? `
+                    ${pChamferStart.x},${pChamferStart.y}
+                    ${pChamferEnd.x},${pChamferEnd.y}
+                    ${pTopRight.x},${pTopRight.y}
+                    ${pBottomRight.x},${pBottomRight.y}
+                    ${pBottomLeft.x},${pBottomLeft.y}
+                ` : `
+                    ${pTopLeft.x},${pTopLeft.y}
+                    ${pChamferStart.x},${pChamferStart.y}
+                    ${pChamferEnd.x},${pChamferEnd.y}
+                    ${pBottomRight.x},${pBottomRight.y}
+                    ${pTopRight.x},${pTopRight.y}
+                `;
         }
         
         // 1. 填充
@@ -586,13 +627,19 @@
         
         // --- 顶部标注 (可开关) ---
         if (data.showTopDim) {
-            const topY = pTopLeft.y - 30;
+            // 正倒时总宽 W 放在最上排，切宽放在靠近板材的一排。
+            const topY = pTopLeft.y - (data.isFrontBevel ? 70 : 30);
             drawDimLine(pTopLeft.x, topY, pTopRight.x, topY, data.dimType, false, -25, 36);
             
             // 辅助线
             const guideY = topY - 5;
             
-            if (data.chamfer > 0 && chamferP1) {
+            if (data.isFrontBevel) {
+                 // 正倒的左上角已被主切角切去，补出虚拟角点供总宽标注参考。
+                 createLine(pChamferEnd.x, pChamferEnd.y, pTopLeft.x, pTopLeft.y);
+                 createLine(pChamferStart.x, pChamferStart.y, pTopLeft.x, pTopLeft.y);
+                 createLine(pTopLeft.x, pTopLeft.y, pTopLeft.x, guideY);
+            } else if (data.chamfer > 0 && chamferP1) {
                  // 虚拟角点延长线
                  createSvgElement('line', {
                      x1: chamferP1.x, y1: chamferP1.y, x2: pTopLeft.x, y2: pTopLeft.y,
@@ -616,42 +663,42 @@
         createLine(pTopRight.x, pTopRight.y, rightX + 5, pTopRight.y);
         createLine(pBottomRight.x, pBottomRight.y, rightX + 5, pBottomRight.y);
 
-        // 左侧余量
+        // 左侧余量与切深；正倒时上下对调。
         const leftLabelX = pTopLeft.x - 45;
         if (data.remaining > 0) {
-            let topRefY = pTopLeft.y;
-            if (data.chamfer > 0 && chamferP2) {
-                drawDimLine(leftLabelX, topRefY, leftLabelX, pChamferStart.y, data.remaining, true, -20);
-                createLine(pTopLeft.x, pTopLeft.y, leftLabelX - 5, pTopLeft.y);
-            } else {
-                drawDimLine(leftLabelX, topRefY, leftLabelX, pChamferStart.y, data.remaining, true, -20);
-                createLine(pTopLeft.x, pTopLeft.y, leftLabelX - 5, pTopLeft.y);
-            }
-            createLine(pChamferStart.x, pChamferStart.y, leftLabelX - 5, pChamferStart.y);
+            const remainStartY = data.isFrontBevel ? pChamferStart.y : pTopLeft.y;
+            const remainEndY = data.isFrontBevel ? pBottomLeft.y : pChamferStart.y;
+            drawDimLine(leftLabelX, remainStartY, leftLabelX, remainEndY, data.remaining, true, -20);
+            createLine(pTopLeft.x, remainStartY, leftLabelX - 5, remainStartY);
+            createLine(pTopLeft.x, remainEndY, leftLabelX - 5, remainEndY);
         }
 
         // 切深
-        drawDimLine(leftLabelX, pChamferStart.y, leftLabelX, pChamferEnd.y, data.cutHeight, true, -20);
-        createLine(pChamferEnd.x, pChamferEnd.y, leftLabelX - 5, pChamferEnd.y);
+        const cutDepthStartY = data.isFrontBevel ? pTopLeft.y : pChamferStart.y;
+        const cutDepthEndY = data.isFrontBevel ? pChamferStart.y : pBottomLeft.y;
+        drawDimLine(leftLabelX, cutDepthStartY, leftLabelX, cutDepthEndY, data.cutHeight, true, -20);
+        createLine(pTopLeft.x, cutDepthStartY, leftLabelX - 5, cutDepthStartY);
+        createLine(pTopLeft.x, cutDepthEndY, leftLabelX - 5, cutDepthEndY);
         if (data.remaining <= 0) {
              createLine(pTopLeft.x, pTopLeft.y, leftLabelX - 5, pTopLeft.y);
         }
 
-        // 底部切宽
-        const bottomLabelY = pBottomRight.y + 40;
+        // 切宽标注跟随主切角翻面。
+        const widthRefY = data.isFrontBevel ? pTopLeft.y : pBottomRight.y;
+        const widthLabelY = widthRefY + (data.isFrontBevel ? -30 : 40);
         const cutX = pChamferEnd.x;
         const zeroX = pTopLeft.x;
         
-        drawDimLine(zeroX, bottomLabelY, cutX, bottomLabelY, data.cutWidth, false, -10);
-        createLine(zeroX, pBottomRight.y, zeroX, bottomLabelY + 5);
-        createLine(cutX, pBottomRight.y, cutX, bottomLabelY + 5);
+        drawDimLine(zeroX, widthLabelY, cutX, widthLabelY, data.cutWidth, false, -10);
+        createLine(zeroX, widthRefY, zeroX, widthLabelY + (data.isFrontBevel ? -5 : 5));
+        createLine(cutX, widthRefY, cutX, widthLabelY + (data.isFrontBevel ? -5 : 5));
 
         // 倒角标注
         if (data.chamfer > 0 && chamferP1 && chamferP2) {
             const offsetDist = 25; 
             const angle45 = Math.PI / 4;
             const offX = -offsetDist * Math.cos(angle45);
-            const offY = -offsetDist * Math.sin(angle45);
+            const offY = (data.isFrontBevel ? 1 : -1) * offsetDist * Math.sin(angle45);
             
             const dimP1 = { x: chamferP1.x + offX, y: chamferP1.y + offY };
             const dimP2 = { x: chamferP2.x + offX, y: chamferP2.y + offY };
@@ -677,7 +724,7 @@
                 fill: 'red',
                 'text-anchor': 'middle',
                 'dominant-baseline': 'alphabetic', 
-                transform: `rotate(-45, ${midX}, ${midY}) translate(0, -5)`
+                transform: `rotate(${data.isFrontBevel ? 45 : -45}, ${midX}, ${midY}) translate(0, -5)`
             }, chamferText);
         }
 
@@ -695,7 +742,9 @@
 
         if (data.isPolished) {
             const sideTriX = pTopLeft.x - triGap;
-            const sideTriY = (pTopLeft.y + pChamferStart.y) / 2;
+            const sideTriY = data.isFrontBevel
+                ? (pChamferStart.y + pBottomLeft.y) / 2
+                : (pTopLeft.y + pChamferStart.y) / 2;
             createSvgElement('polygon', {
                 points: `${sideTriX - triLen},${sideTriY - triHalfW} ${sideTriX},${sideTriY} ${sideTriX - triLen},${sideTriY + triHalfW}`,
                 fill: 'black'
@@ -708,7 +757,7 @@
             const midY = (chamferP1.y + chamferP2.y) / 2;
             
             const normalX = -1; 
-            const normalY = -1;
+            const normalY = data.isFrontBevel ? 1 : -1;
             const len = Math.sqrt(2);
             const uX = normalX / len;
             const uY = normalY / len;
@@ -723,8 +772,8 @@
             const baseCY = tipY + uY * triLen;
             
             // 底边两点 (垂直于法线)
-            const pX = 1 / len;
-            const pY = -1 / len;
+            const pX = -uY;
+            const pY = uX;
             
             const b1x = baseCX + pX * triHalfW;
             const b1y = baseCY + pY * triHalfW;
@@ -788,7 +837,9 @@
         createSvgElement('text', textAttrs, text);
     }
 
-    function downloadJPG() {
+    async function copyImage() {
+        const btn = document.getElementById('imageCopyBtn');
+        const originalText = btn.textContent;
         const canvas = document.createElement('canvas');
         const ctx = canvas.getContext('2d');
         // 高清倍率
@@ -809,21 +860,49 @@
             source = source.replace(/^<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
         }
 
-        const img = new Image();
-        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source);
-        
-        img.onload = function() {
+        try {
+            if (!navigator.clipboard || !navigator.clipboard.write || !window.ClipboardItem) {
+                throw new Error('当前浏览器不支持复制图片');
+            }
+
+            const img = new Image();
+            const imageLoaded = new Promise((resolve, reject) => {
+                img.onload = resolve;
+                img.onerror = reject;
+            });
+            img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source);
+            await imageLoaded;
+
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            
-            const a = document.createElement('a');
-            a.download = resultDisplay.textContent + '.jpg';
-            a.href = canvas.toDataURL('image/jpeg', 0.9);
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-        };
+
+            const blob = await new Promise((resolve, reject) => {
+                canvas.toBlob(
+                    value => value ? resolve(value) : reject(new Error('图片生成失败')),
+                    'image/png'
+                );
+            });
+
+            await navigator.clipboard.write([
+                new ClipboardItem({ 'image/png': blob })
+            ]);
+
+            btn.textContent = '已复制图片 ✓';
+            btn.style.backgroundColor = '#389e0d';
+            setTimeout(() => {
+                btn.textContent = originalText;
+                btn.style.backgroundColor = '#52c41a';
+            }, 1500);
+        } catch (err) {
+            btn.textContent = '复制失败';
+            btn.style.backgroundColor = '#ff4d4f';
+            setTimeout(() => {
+                btn.textContent = originalText;
+                btn.style.backgroundColor = '#52c41a';
+            }, 1500);
+            alert('复制图片失败，请使用最新版浏览器并允许剪贴板权限。');
+        }
     }
 </script>
 
