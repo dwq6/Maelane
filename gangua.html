@@ -176,7 +176,7 @@
                 return (<g><path d={path} fill="white" stroke="black" strokeWidth="1.2" /><line x1={x} y1={y-len/2} x2={x} y2={y+len/2} stroke="black" strokeWidth="2" /><DimLine x1={x} y1={y-len/2} x2={x} y2={y+len/2} text={len} offset={12} startOffset={0} pos={isLeft?'left':'right'} verticalText={true} visible={params.visSlotLen} /><SideSlotDepthDim x={x} y={y} len={len} depth={depth} isLeft={isLeft} visible={params.visSlotD} /><InnerPosDim start={y<panelW/2?0:panelW} end={y} refPos={isLeft?x+50:x-50} text={posText} isVertical={true} featureLoc={x} hasStartExt={true} visible={params.visPos} /></g>);
             }
             const BackSlotShape = ({ x, y, w, h, dist, isTop, panelL, panelW, posText }) => {
-                const slotY = panelW - dist - h/2;
+                const slotY = panelW - dist;
                 return (<g><rect x={x-w/2} y={slotY} width={w} height={h} fill="white" stroke="black" strokeWidth="1.2" /><DimLine x1={x-w/2} y1={slotY} x2={x+w/2} y2={slotY} text={w} offset={15} startOffset={0} pos="top" visible={params.visSlotLen} />
                 <DimLine x1={x-w/2} y1={slotY} x2={x-w/2} y2={slotY+h} text={h} offset={10} startOffset={0} pos="left" verticalText={true} visible={params.visSlotW} />
                 {x < panelL/2 ? <InnerPosDim start={0} end={x} refPos={panelW+60} text={posText} featureLoc={slotY+h} hasStartExt={true} visible={params.visPos} /> : <InnerPosDim start={panelL} end={x} refPos={panelW+60} text={posText} featureLoc={slotY+h} hasStartExt={true} visible={params.visPos} />}</g>);
@@ -260,9 +260,9 @@
                 
                 let d = `M 0 ${params.W}`;
                 if (params.hasBottomBack) {
-                    const centerY = params.W - params.backDist;
-                    const halfBW = params.backSlotWidth / 2;
-                    d += ` L 0 ${centerY + halfBW} L ${params.backSlotDepth} ${centerY + halfBW} L ${params.backSlotDepth} ${centerY - halfBW} L 0 ${centerY - halfBW}`;
+                    const slotTopY = params.W - params.backDist;
+                    const slotBottomY = slotTopY + params.backSlotWidth;
+                    d += ` L 0 ${slotBottomY} L ${params.backSlotDepth} ${slotBottomY} L ${params.backSlotDepth} ${slotTopY} L 0 ${slotTopY}`;
                 }
                 d += ` L 0 0`;
                 if (params.topType === 'edge') {
@@ -338,9 +338,9 @@
                                     )}
                                     
                                     {params.hasBottomBack && (<g>
-                                        <DimLine x1={0} y1={params.W-params.backDist - params.backSlotWidth/2} x2={0} y2={params.W-params.backDist + params.backSlotWidth/2} text={params.backSlotWidth} offset={40} startOffset={0} pos="left" verticalText={true} visible={params.visSlotW} />
+                                        <DimLine x1={0} y1={params.W-params.backDist} x2={0} y2={params.W-params.backDist + params.backSlotWidth} text={params.backSlotWidth} offset={40} startOffset={0} pos="left" verticalText={true} visible={params.visSlotW} />
                                         {params.visSlotD && (() => {
-                                            const slotTopY = params.W - params.backDist - params.backSlotWidth / 2;
+                                            const slotTopY = params.W - params.backDist;
                                             return (
                                             <>
                                                 <line x1={params.backSlotDepth} y1={slotTopY} x2={params.backSlotDepth} y2={slotTopY-20} stroke="red" strokeWidth="0.5" />
